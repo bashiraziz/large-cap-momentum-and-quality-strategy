@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+sqlalchemy
+alembic
+psycopg[binary]
+pandas
+numpy
+httpx
+python-dotenv
+pytest
+pytest-asyncio
+ruff
+

@@ -1,0 +1,30 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-canvas text-ink font-sans;
+  background-image:
+    radial-gradient(circle at top left, rgba(31, 111, 95, 0.14), transparent 28%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(244, 240, 232, 0.96));
+  min-height: 100vh;
+}
+
+a {
+  @apply text-accent transition-colors hover:text-ink;
+}
+
+.panel {
+  @apply rounded-3xl border border-border bg-panel shadow-card;
+}
+
+.eyebrow {
+  @apply text-xs font-semibold uppercase tracking-[0.22em] text-accent;
+}
+
