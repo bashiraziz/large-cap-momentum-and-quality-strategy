@@ -111,6 +111,7 @@ def compute_quality_factors(fundamentals_df: pd.DataFrame, rebalance_date: date)
             "free_cash_flow_positive": None,
             "operating_cash_flow_margin": None,
             "free_cash_flow_margin": None,
+            "liabilities_to_assets": None,
             "net_income_positive": None,
             "fundamentals_complete": False,
         }
@@ -125,6 +126,7 @@ def compute_quality_factors(fundamentals_df: pd.DataFrame, rebalance_date: date)
             "free_cash_flow_positive": None,
             "operating_cash_flow_margin": None,
             "free_cash_flow_margin": None,
+            "liabilities_to_assets": None,
             "net_income_positive": None,
             "fundamentals_complete": False,
         }
@@ -142,6 +144,8 @@ def compute_quality_factors(fundamentals_df: pd.DataFrame, rebalance_date: date)
     operating_cash_flow = latest.get("operating_cash_flow")
     net_income = latest.get("net_income")
     eps = latest.get("eps")
+    total_assets = latest.get("total_assets")
+    total_liabilities = latest.get("total_liabilities")
     prior_revenue = None if prior is None else prior.get("revenue")
     prior_eps = None if prior is None else prior.get("eps")
 
@@ -150,8 +154,21 @@ def compute_quality_factors(fundamentals_df: pd.DataFrame, rebalance_date: date)
         "eps_growth_yoy": growth(eps, prior_eps),
         "operating_cash_flow_positive": None if pd.isna(operating_cash_flow) else bool(operating_cash_flow > 0),
         "free_cash_flow_positive": None if pd.isna(free_cash_flow) else bool(free_cash_flow > 0),
-        "operating_cash_flow_margin": None if pd.isna(revenue) or revenue == 0 else float(operating_cash_flow / revenue),
-        "free_cash_flow_margin": None if pd.isna(revenue) or revenue == 0 else float(free_cash_flow / revenue),
+        "operating_cash_flow_margin": (
+            None
+            if pd.isna(revenue) or revenue == 0 or pd.isna(operating_cash_flow)
+            else float(operating_cash_flow / revenue)
+        ),
+        "free_cash_flow_margin": (
+            None
+            if pd.isna(revenue) or revenue == 0 or pd.isna(free_cash_flow)
+            else float(free_cash_flow / revenue)
+        ),
+        "liabilities_to_assets": (
+            None
+            if pd.isna(total_assets) or total_assets == 0 or pd.isna(total_liabilities)
+            else float(total_liabilities / total_assets)
+        ),
         "net_income_positive": None if pd.isna(net_income) else bool(net_income > 0),
         "fundamentals_complete": bool(not pd.isna(revenue) and not pd.isna(free_cash_flow) and not pd.isna(net_income)),
     }
@@ -164,4 +181,3 @@ def compute_final_score(factors_df: pd.DataFrame, config: Any) -> pd.Series:
         + getattr(config, "trend_weight", 0.10) * factors_df["trend_score"].fillna(0)
         + getattr(config, "risk_weight", 0.05) * factors_df["risk_score"].fillna(0)
     )
-

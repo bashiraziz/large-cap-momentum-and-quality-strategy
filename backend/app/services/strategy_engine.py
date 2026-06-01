@@ -64,6 +64,23 @@ def _average_dollar_volume(price_df: pd.DataFrame) -> float | None:
     return float(recent["dollar_volume"].mean())
 
 
+def _derive_market_cap(
+    stored_market_cap: float | None,
+    price_df: pd.DataFrame,
+    fundamentals_df: pd.DataFrame,
+) -> float | None:
+    if stored_market_cap is not None:
+        return float(stored_market_cap)
+    if price_df.empty or fundamentals_df.empty or "shares_outstanding" not in fundamentals_df.columns:
+        return None
+
+    latest_price_series = pd.to_numeric(price_df["adjusted_close"], errors="coerce").dropna()
+    latest_shares_series = pd.to_numeric(fundamentals_df["shares_outstanding"], errors="coerce").dropna()
+    if latest_price_series.empty or latest_shares_series.empty:
+        return None
+    return float(latest_price_series.iloc[-1] * latest_shares_series.iloc[-1])
+
+
 def build_scored_universe(db: Session, rebalance_date: date, universe_name: str, config: StrategyConfig) -> pd.DataFrame:
     settings = get_settings()
     memberships = get_active_universe(db, universe_name)
@@ -80,11 +97,37 @@ def build_scored_universe(db: Session, rebalance_date: date, universe_name: str,
             rebalance_date,
             allow_synthetic_fallback=settings.allow_synthetic_fallback,
         )
-        price_source = get_latest_price_source(db, membership.ticker, rebalance_date)
+        price_source = get_latest_price_source(
+            db,
+            membership.ticker,
+            rebalance_date,
+            include_synthetic=settings.allow_synthetic_fallback,
+        )
+        if price_source is None and not settings.allow_synthetic_fallback:
+            continue
         fundamentals_source = get_latest_fundamentals_source(db, membership.ticker, rebalance_date)
-        price_df = get_price_frame(db, membership.ticker, lookback_start, rebalance_date, source=price_source)
+        price_df = get_price_frame(
+            db,
+            membership.ticker,
+            lookback_start,
+            rebalance_date,
+            source=price_source,
+            include_synthetic=settings.allow_synthetic_fallback,
+        )
         fundamentals_df = get_fundamentals_frame(db, membership.ticker, source=fundamentals_source)
         ticker_row = db.scalar(select(Ticker).where(Ticker.ticker == membership.ticker))
+        fundamentals_for_date = fundamentals_df
+        if not fundamentals_df.empty and "period_end_date" in fundamentals_df.columns:
+            fundamentals_for_date = fundamentals_df.copy()
+            fundamentals_for_date["period_end_date"] = pd.to_datetime(fundamentals_for_date["period_end_date"])
+            fundamentals_for_date = fundamentals_for_date.loc[
+                fundamentals_for_date["period_end_date"] <= pd.Timestamp(rebalance_date)
+            ]
+        market_cap = _derive_market_cap(
+            ticker_row.market_cap if ticker_row else membership.market_cap,
+            price_df,
+            fundamentals_for_date,
+        )
 
         momentum = compute_momentum_factors(price_df, rebalance_date)
         trend = compute_trend_factors(price_df, rebalance_date)
@@ -96,7 +139,7 @@ def build_scored_universe(db: Session, rebalance_date: date, universe_name: str,
                 "ticker": membership.ticker,
                 "company_name": ticker_row.company_name if ticker_row else membership.ticker,
                 "sector": ticker_row.sector if ticker_row else membership.sector,
-                "market_cap": ticker_row.market_cap if ticker_row else membership.market_cap,
+                "market_cap": market_cap,
                 "price_data_source": price_source,
                 "fundamentals_source": fundamentals_source,
                 "average_dollar_volume_60d": _average_dollar_volume(price_df),
@@ -238,6 +281,7 @@ def run_rebalance(db: Session, request: RebalanceRequest) -> RebalanceRun:
                 revenue_growth_yoy=row.get("revenue_growth_yoy"),
                 eps_growth_yoy=row.get("eps_growth_yoy"),
                 free_cash_flow_margin=row.get("free_cash_flow_margin"),
+                liabilities_to_assets=row.get("liabilities_to_assets"),
                 price_momentum_score=float(row.get("price_momentum_score", 0.0)),
                 quality_score=float(row.get("quality_score", 0.0)),
                 trend_score=float(row.get("trend_score", 0.0)),

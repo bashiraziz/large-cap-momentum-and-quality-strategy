@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.models import ModelPortfolioPosition, RebalanceRun, Ticker
 from app.schemas import PositionRead
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
 @router.get("/current")
 def current_portfolio(db: Session = Depends(get_db)) -> dict:
+    settings = get_settings()
     run = db.scalar(select(RebalanceRun).order_by(desc(RebalanceRun.rebalance_date)))
     if run is None:
         raise HTTPException(status_code=404, detail="No portfolio available")
@@ -32,7 +34,12 @@ def current_portfolio(db: Session = Depends(get_db)) -> dict:
             PositionRead(
                 ticker=row.ticker,
                 company_name=db.scalar(select(Ticker.company_name).where(Ticker.ticker == row.ticker)),
-                price_data_source=get_latest_price_source(db, row.ticker, run.rebalance_date),
+                price_data_source=get_latest_price_source(
+                    db,
+                    row.ticker,
+                    run.rebalance_date,
+                    include_synthetic=settings.allow_synthetic_fallback,
+                ),
                 fundamentals_source=get_latest_fundamentals_source(db, row.ticker, run.rebalance_date),
                 target_weight=row.target_weight,
                 rank=row.rank,
@@ -61,6 +68,7 @@ def portfolio_history(db: Session = Depends(get_db)) -> list[dict]:
 
 @router.get("/positions/{rebalance_run_id}")
 def positions_by_rebalance(rebalance_run_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    settings = get_settings()
     rows = list(
         db.scalars(
             select(ModelPortfolioPosition)
@@ -72,7 +80,11 @@ def positions_by_rebalance(rebalance_run_id: int, db: Session = Depends(get_db))
         PositionRead(
             ticker=row.ticker,
             company_name=db.scalar(select(Ticker.company_name).where(Ticker.ticker == row.ticker)),
-            price_data_source=get_latest_price_source(db, row.ticker),
+            price_data_source=get_latest_price_source(
+                db,
+                row.ticker,
+                include_synthetic=settings.allow_synthetic_fallback,
+            ),
             fundamentals_source=get_latest_fundamentals_source(db, row.ticker),
             target_weight=row.target_weight,
             rank=row.rank,

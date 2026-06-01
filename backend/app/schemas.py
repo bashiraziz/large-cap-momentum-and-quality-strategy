@@ -68,7 +68,7 @@ class StrategyConfigRead(StrategyConfigCreate):
 class RebalanceRequest(BaseModel):
     config_id: int | None = None
     rebalance_date: date
-    universe_name: str = "large_cap_us"
+    universe_name: str = "russell_1000_subset"
 
 
 class PositionRead(BaseModel):
@@ -91,6 +91,7 @@ class RebalanceResponse(BaseModel):
 
 
 class FactorScoreRead(BaseModel):
+    rebalance_run_id: int
     ticker: str
     company_name: str | None = None
     rebalance_date: date
@@ -106,6 +107,7 @@ class FactorScoreRead(BaseModel):
     revenue_growth_yoy: float | None = None
     eps_growth_yoy: float | None = None
     free_cash_flow_margin: float | None = None
+    liabilities_to_assets: float | None = None
     price_momentum_score: float
     quality_score: float
     trend_score: float
@@ -117,6 +119,7 @@ class FactorScoreRead(BaseModel):
 
 class BacktestRequest(BaseModel):
     config_id: int | None = None
+    universe_name: str = "russell_1000_subset"
     start_date: date
     end_date: date
     initial_capital: float = 100_000

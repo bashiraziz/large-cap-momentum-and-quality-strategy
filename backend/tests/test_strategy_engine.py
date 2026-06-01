@@ -2,7 +2,13 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from app.services.strategy_engine import apply_filters, calculate_target_weights, calculate_turnover, select_portfolio
+from app.services.strategy_engine import (
+    _derive_market_cap,
+    apply_filters,
+    calculate_target_weights,
+    calculate_turnover,
+    select_portfolio,
+)
 
 
 def test_filter_logic_excludes_bad_trends() -> None:
@@ -48,3 +54,11 @@ def test_turnover_calculation() -> None:
     turnover = calculate_turnover(previous_positions, new_positions)
     assert round(turnover, 4) == 0.6
 
+
+def test_market_cap_can_be_derived_from_price_and_shares() -> None:
+    price_df = pd.DataFrame({"adjusted_close": [100.0, 110.0]})
+    fundamentals_df = pd.DataFrame({"shares_outstanding": [1_000_000.0, 2_000_000.0]})
+
+    result = _derive_market_cap(None, price_df, fundamentals_df)
+
+    assert result == 220_000_000.0

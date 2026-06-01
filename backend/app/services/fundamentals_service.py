@@ -2,11 +2,13 @@ from datetime import date
 import zlib
 
 import pandas as pd
+import httpx
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Fundamental
+from app.services.sec_edgar_client import SecEdgarClient
 
 FUNDAMENTALS_SOURCE_PREFERENCE = {
     "sec_edgar": 0,
@@ -32,6 +34,8 @@ def generate_sample_fundamentals(ticker: str, years: int = 6) -> list[dict]:
         free_cash_flow = revenue * fcf_margin
         operating_cash_flow = free_cash_flow * 1.35
         shares_outstanding = 500_000_000 + (seed % 30) * 10_000_000
+        total_assets = revenue * (1.8 + ((seed + offset) % 5) * 0.15)
+        total_liabilities = total_assets * (0.35 + ((seed + offset) % 4) * 0.08)
         eps = net_income / shares_outstanding
         rows.append(
             {
@@ -45,6 +49,8 @@ def generate_sample_fundamentals(ticker: str, years: int = 6) -> list[dict]:
                 "capital_expenditures": round(-(operating_cash_flow - free_cash_flow), 2),
                 "free_cash_flow": round(free_cash_flow, 2),
                 "shares_outstanding": float(shares_outstanding),
+                "total_assets": round(total_assets, 2),
+                "total_liabilities": round(total_liabilities, 2),
             }
         )
     return rows
@@ -55,8 +61,10 @@ async def sync_fundamentals(
     tickers: list[str],
     provider: str = "sec_edgar",
     allow_sample_fallback: bool = False,
+    sec_client: SecEdgarClient | None = None,
 ) -> dict[str, dict]:
     settings = get_settings()
+    sec_client = sec_client or SecEdgarClient(settings.sec_user_agent)
     stored_by_ticker: dict[str, dict] = {}
     for ticker in tickers:
         rows: list[dict] = []
@@ -64,13 +72,25 @@ async def sync_fundamentals(
         status = "ok"
         fallback_used = False
 
-        if provider == "sample":
-            rows = generate_sample_fundamentals(ticker)
-            source = "sample"
-        elif provider == "sec_edgar":
-            status = "sec_edgar_ingestion_pending"
-        else:
-            status = f"unsupported_provider:{provider}"
+        try:
+            if provider == "sample":
+                rows = generate_sample_fundamentals(ticker)
+                source = "sample"
+            elif provider == "sec_edgar":
+                cik = await sec_client.resolve_cik(ticker)
+                if cik is None:
+                    status = "cik_not_found"
+                else:
+                    company_facts = await sec_client.get_company_facts(cik)
+                    rows = sec_client.extract_fundamentals(company_facts)
+                    source = "sec_edgar" if rows else None
+                    status = "ok" if rows else "no_company_facts_extracted"
+            else:
+                status = f"unsupported_provider:{provider}"
+        except httpx.HTTPStatusError as exc:
+            status = f"provider_http_error:{exc.response.status_code}"
+        except Exception as exc:
+            status = f"provider_error:{exc.__class__.__name__}"
 
         if not rows and allow_sample_fallback:
             rows = generate_sample_fundamentals(ticker)
@@ -79,6 +99,7 @@ async def sync_fundamentals(
             status = "ok_with_sample_fallback"
 
         stored = 0
+        updated = 0
         for row in rows:
             existing = db.scalar(
                 select(Fundamental).where(
@@ -101,13 +122,37 @@ async def sync_fundamentals(
                         capital_expenditures=row["capital_expenditures"],
                         free_cash_flow=row["free_cash_flow"],
                         shares_outstanding=row["shares_outstanding"],
+                        total_assets=row.get("total_assets"),
+                        total_liabilities=row.get("total_liabilities"),
                         source=source or provider,
                     )
                 )
                 stored += 1
+            else:
+                changed = False
+                field_updates = {
+                    "fiscal_year": row["fiscal_year"],
+                    "fiscal_period": row["fiscal_period"],
+                    "revenue": row["revenue"],
+                    "net_income": row["net_income"],
+                    "eps": row["eps"],
+                    "operating_cash_flow": row["operating_cash_flow"],
+                    "capital_expenditures": row["capital_expenditures"],
+                    "free_cash_flow": row["free_cash_flow"],
+                    "shares_outstanding": row["shares_outstanding"],
+                    "total_assets": row.get("total_assets"),
+                    "total_liabilities": row.get("total_liabilities"),
+                }
+                for field_name, field_value in field_updates.items():
+                    if getattr(existing, field_name) != field_value:
+                        setattr(existing, field_name, field_value)
+                        changed = True
+                if changed:
+                    updated += 1
         db.commit()
         stored_by_ticker[ticker] = {
             "stored": stored,
+            "updated": updated,
             "source": source,
             "status": status if rows or status != "ok" else "no_data_returned",
             "sample_fallback_used": fallback_used,
@@ -156,6 +201,8 @@ def get_fundamentals_frame(db: Session, ticker: str, source: str | None = None) 
                 "capital_expenditures": row.capital_expenditures,
                 "free_cash_flow": row.free_cash_flow,
                 "shares_outstanding": row.shares_outstanding,
+                "total_assets": row.total_assets,
+                "total_liabilities": row.total_liabilities,
                 "ticker": row.ticker,
             }
             for row in rows

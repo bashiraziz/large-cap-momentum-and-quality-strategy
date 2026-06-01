@@ -18,6 +18,10 @@ PRICE_SOURCE_PREFERENCE = {
 }
 
 
+def _iter_price_sources(include_synthetic: bool = True) -> list[str]:
+    return [source for source in PRICE_SOURCE_PREFERENCE if include_synthetic or source != "synthetic"]
+
+
 def _seed_for_ticker(ticker: str) -> int:
     return zlib.crc32(ticker.encode("utf-8")) & 0xFFFFFFFF
 
@@ -151,9 +155,14 @@ async def sync_price_history(
     return results
 
 
-def get_latest_price_source(db: Session, ticker: str, end_date: date | None = None) -> str | None:
+def get_latest_price_source(
+    db: Session,
+    ticker: str,
+    end_date: date | None = None,
+    include_synthetic: bool = True,
+) -> str | None:
     available_sources = []
-    for source in PRICE_SOURCE_PREFERENCE:
+    for source in _iter_price_sources(include_synthetic):
         stmt = select(PriceBar.date).where(PriceBar.ticker == ticker, PriceBar.source == source)
         if end_date is not None:
             stmt = stmt.where(PriceBar.date <= end_date)
@@ -172,8 +181,9 @@ def get_price_frame(
     start_date: date | None = None,
     end_date: date | None = None,
     source: str | None = None,
+    include_synthetic: bool = True,
 ) -> pd.DataFrame:
-    resolved_source = source or get_latest_price_source(db, ticker, end_date)
+    resolved_source = source or get_latest_price_source(db, ticker, end_date, include_synthetic=include_synthetic)
     if resolved_source is None:
         return pd.DataFrame()
     stmt = select(PriceBar).where(PriceBar.ticker == ticker, PriceBar.source == resolved_source)

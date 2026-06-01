@@ -18,6 +18,7 @@ export type PortfolioResponse = {
 };
 
 export type FactorScore = {
+  rebalance_run_id: number;
   ticker: string;
   company_name?: string | null;
   rebalance_date: string;
@@ -33,6 +34,7 @@ export type FactorScore = {
   revenue_growth_yoy?: number | null;
   eps_growth_yoy?: number | null;
   free_cash_flow_margin?: number | null;
+  liabilities_to_assets?: number | null;
   price_momentum_score: number;
   quality_score: number;
   trend_score: number;

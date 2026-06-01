@@ -101,6 +101,102 @@ Then:
 - `POST /api/strategy/run-rebalance`
 - `POST /api/backtest/run`
 
+## User Guide
+
+### Model Page
+
+The `/model` page has two main tables:
+
+- `Current Model Portfolio`: what the strategy currently holds after the latest rebalance
+- `Latest Factor Scores`: how the screened universe was scored before the portfolio was chosen
+
+The page also shows a summary line such as:
+
+- `25 holdings selected from a 250-stock screened universe in the latest rebalance`
+
+This means:
+
+- `250` stocks were screened
+- `25` stocks passed selection and were included in the target portfolio
+
+### Current Model Portfolio Columns
+
+- `Rank`
+  - Computed by sorting eligible names by final score, highest first.
+  - Purpose: show relative strength within the final selected portfolio.
+  - Tells the user which holdings ranked strongest in the latest rebalance.
+- `Ticker`
+  - Pulled from the stored market symbol.
+  - Purpose: identify the exact security.
+  - Tells the user which stock or ETF the row represents.
+- `Company`
+  - Pulled from the ticker master record.
+  - Purpose: provide a human-readable name.
+  - Tells the user which business sits behind the symbol.
+- `Weight`
+  - Computed in the portfolio-selection step using equal-weight sizing capped by `max_position_weight`.
+  - Purpose: show target allocation.
+  - Tells the user how much of the model portfolio belongs in the name.
+- `Action`
+  - Computed by comparing the latest portfolio with the previous rebalance.
+  - Purpose: show what changed.
+  - Tells the user whether the name was added, kept, removed, or whether capital stayed in cash.
+- `Data`
+  - Resolved from the latest stored price source and fundamentals source for the ticker.
+  - Purpose: make data provenance visible.
+  - Tells the user whether the row is backed by live prices, SEC filings, fallback data, or missing inputs.
+- `Reason`
+  - Built from the factor results and rebalance action.
+  - Purpose: summarize the decision in plain English.
+  - Tells the user why the model added, kept, or removed the stock.
+
+### Latest Factor Scores Columns
+
+- `Ticker / Company`
+  - Pulled from the stored security master and scored-universe row.
+  - Purpose: identify the stock being scored.
+  - Tells the user which company the factor row belongs to.
+- `Final`
+  - Computed as `0.60 * momentum + 0.25 * quality + 0.10 * trend + 0.05 * risk`.
+  - Purpose: create the overall ranking number.
+  - Tells the user the stock's total model strength versus peers.
+- `Momentum`
+  - Computed from ranked `12-1`, `6-1`, and `3-month` momentum signals with `50% / 30% / 20%` weights.
+  - Purpose: capture medium-term price leadership.
+  - Tells the user whether the stock has strong relative price momentum.
+- `Quality`
+  - Computed from revenue growth, EPS growth, free-cash-flow margin, and positive FCF / net income checks.
+  - Purpose: measure business quality.
+  - Tells the user whether fundamentals help or hurt the stock's rank.
+- `Trend`
+  - Computed from price vs. 200-day moving average and 50-day moving average vs. 200-day moving average.
+  - Purpose: confirm momentum with technical trend structure.
+  - Tells the user whether the stock's trend is technically supportive.
+- `Risk`
+  - Computed as the negative z-score of 126-day realized volatility.
+  - Purpose: modestly penalize more volatile names.
+  - Tells the user whether volatility improves or drags the rank.
+- `12-1 Mom`
+  - Computed as `price 21 trading days ago / price 252 trading days ago - 1`.
+  - Purpose: expose the classic long-horizon momentum input.
+  - Tells the user the stock's raw momentum before composite scoring.
+- `FCF Margin`
+  - Computed as `free_cash_flow / revenue`.
+  - Purpose: measure cash-generation efficiency.
+  - Tells the user whether the company converts revenue into free cash flow effectively.
+- `Liab / Assets`
+  - Computed as `total_liabilities / total_assets` from the latest available SEC annual balance-sheet data.
+  - Purpose: show balance-sheet leverage in a simple ratio.
+  - Tells the user what share of the company's asset base is financed by liabilities. Higher percentages generally mean more leverage.
+- `Data`
+  - Resolved from the latest stored price and fundamentals sources used for the row.
+  - Purpose: show input provenance.
+  - Tells the user how complete and trustworthy the row's inputs are.
+- `Status`
+  - Computed from the filter rules: market cap, average dollar volume, momentum availability, 200-day trend, and positive FCF / net income when fundamentals are complete.
+  - Purpose: separate ranked names from actually eligible names.
+  - Tells the user whether the stock passed the model's selection rules or why it failed.
+
 ## Testing
 
 Backend:
@@ -121,29 +217,75 @@ npm run build
 
 ## Deployment
 
+### Recommended Topology
+
+- Database: Neon Postgres
+- Backend: Railway
+- Frontend: Vercel
+
 ### Railway Backend
 
-- Deploy `backend/`
-- Set:
-  - `DATABASE_URL`
-  - `POLYGON_API_KEY`  # Massive / Polygon API key
-  - `ALPHA_VANTAGE_API_KEY`
-  - `OPENAI_API_KEY`
-  - `FRONTEND_ORIGIN`
-  - `APP_ENV=production`
-- Start command:
+Deploy the `backend/` directory to Railway.
 
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port ${PORT}
-```
+Repo deployment files:
+
+- [`backend/railway.toml`](/abs/path/c:/Users/user/Documents/github/large-cap-momentum-and-quality-strategy/backend/railway.toml)
+- [`backend/railway.json`](/abs/path/c:/Users/user/Documents/github/large-cap-momentum-and-quality-strategy/backend/railway.json)
+- [`backend/.env.railway.example`](/abs/path/c:/Users/user/Documents/github/large-cap-momentum-and-quality-strategy/backend/.env.railway.example)
+
+Railway service settings for this monorepo:
+
+- Root Directory: `/backend`
+- Config-as-Code path: `/backend/railway.toml`
+- Health check path: `/api/health`
+
+Railway environment variables:
+
+- `DATABASE_URL`  # Neon pooled connection string
+- `POLYGON_API_KEY`  # Massive / Polygon API key
+- `POLYGON_REQUESTS_PER_MINUTE`
+- `POLYGON_MAX_RETRIES`
+- `ALPHA_VANTAGE_API_KEY`
+- `OPENAI_API_KEY`
+- `FRONTEND_ORIGIN`
+- `APP_ENV=production`
+- `DEFAULT_UNIVERSE=russell_1000_subset`
+- `RUSSELL_1000_SUBSET_SIZE=250`
+- `DEFAULT_CASH_PROXY=SGOV`
+- `MAX_BACKTEST_YEARS=2`
+- `ALLOW_SYNTHETIC_FALLBACK=false`
+- `ALLOW_SAMPLE_FUNDAMENTALS_FALLBACK=false`
 
 ### Vercel Frontend
 
-- Deploy `frontend/`
-- Set:
+Deploy the `frontend/` directory to Vercel.
+
+Repo deployment file:
+
+- [`frontend/.env.vercel.example`](/abs/path/c:/Users/user/Documents/github/large-cap-momentum-and-quality-strategy/frontend/.env.vercel.example)
+
+Vercel project settings:
+
+- Root Directory: `frontend`
+
+Vercel environment variable:
 
 ```env
 NEXT_PUBLIC_API_BASE_URL=https://your-railway-backend.up.railway.app
 ```
 
-All API access is centralized in `frontend/lib/api.ts`.
+All frontend API access is centralized in `frontend/lib/api.ts`.
+
+### Deployment Order
+
+1. Create the Neon database.
+2. Copy the Neon pooled `DATABASE_URL` into Railway.
+3. Deploy the backend to Railway.
+4. Generate the Railway public domain.
+5. Copy the Railway public URL into Vercel as `NEXT_PUBLIC_API_BASE_URL`.
+6. Deploy the frontend to Vercel.
+7. Copy the final Vercel production origin into Railway as `FRONTEND_ORIGIN`.
+
+### CLI Note
+
+This machine appears to have Railway and Vercel CLI support available, but the repo does not depend on local CLI deployment. The repo-side configuration above is enough to deploy through the Railway and Vercel dashboards if needed.

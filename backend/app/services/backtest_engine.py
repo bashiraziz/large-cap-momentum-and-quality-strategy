@@ -84,7 +84,7 @@ def run_backtest(db: Session, request: BacktestRequest) -> BacktestRun:
     holdings_counts: list[int] = []
 
     for rebalance_date in rebalance_dates:
-        scored_df = build_scored_universe(db, rebalance_date, "large_cap_us", config)
+        scored_df = build_scored_universe(db, rebalance_date, request.universe_name, config)
         selected_df, cash_weight = select_portfolio(scored_df, config)
         selected_rows = selected_df.to_dict(orient="records") if not selected_df.empty else []
         weights = {row["ticker"]: float(row["target_weight"]) for row in selected_rows}

@@ -5,6 +5,7 @@ import pandas as pd
 from app.services.factor_engine import (
     compute_final_score,
     compute_momentum_factors,
+    compute_quality_factors,
     compute_trend_factors,
     rank_zscore,
 )
@@ -49,3 +50,56 @@ def test_final_score_weighting() -> None:
     )
     result = compute_final_score(frame, DummyConfig())
     assert round(float(result.iloc[0]), 4) == 1.15
+
+
+def test_quality_factors_tolerate_missing_free_cash_flow() -> None:
+    frame = pd.DataFrame(
+        [
+            {
+                "period_end_date": pd.Timestamp("2023-12-31"),
+                "revenue": 1000.0,
+                "net_income": 100.0,
+                "eps": 1.0,
+                "operating_cash_flow": 150.0,
+                "free_cash_flow": None,
+            },
+            {
+                "period_end_date": pd.Timestamp("2024-12-31"),
+                "revenue": 1100.0,
+                "net_income": 120.0,
+                "eps": 1.2,
+                "operating_cash_flow": 180.0,
+                "free_cash_flow": None,
+            },
+        ]
+    )
+
+    factors = compute_quality_factors(frame, date(2025, 1, 31))
+
+    assert round(float(factors["revenue_growth_yoy"]), 4) == 0.1
+    assert round(float(factors["eps_growth_yoy"]), 4) == 0.2
+    assert factors["operating_cash_flow_margin"] is not None
+    assert factors["free_cash_flow_margin"] is None
+    assert factors["liabilities_to_assets"] is None
+    assert factors["fundamentals_complete"] is False
+
+
+def test_quality_factors_compute_liabilities_to_assets() -> None:
+    frame = pd.DataFrame(
+        [
+            {
+                "period_end_date": pd.Timestamp("2024-12-31"),
+                "revenue": 1100.0,
+                "net_income": 120.0,
+                "eps": 1.2,
+                "operating_cash_flow": 180.0,
+                "free_cash_flow": 90.0,
+                "total_assets": 1000.0,
+                "total_liabilities": 420.0,
+            },
+        ]
+    )
+
+    factors = compute_quality_factors(frame, date(2025, 1, 31))
+
+    assert round(float(factors["liabilities_to_assets"]), 4) == 0.42

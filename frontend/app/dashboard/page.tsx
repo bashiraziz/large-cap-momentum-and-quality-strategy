@@ -1,3 +1,4 @@
+import { AgentSearchPanel } from "@/components/AgentSearchPanel";
 import { BacktestChart } from "@/components/BacktestChart";
 import { MetricCard } from "@/components/MetricCard";
 import { ModelPortfolioTable } from "@/components/ModelPortfolioTable";
@@ -5,6 +6,7 @@ import { RebalanceHistoryTable } from "@/components/RebalanceHistoryTable";
 import { SourceBadge } from "@/components/SourceBadge";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber, formatPercent } from "@/lib/formatters";
+import { isVisiblePosition, isVisibleScore } from "@/lib/sourceFilters";
 
 export default async function DashboardPage() {
   const [portfolio, rebalances, scores, runs] = await Promise.all([
@@ -15,18 +17,27 @@ export default async function DashboardPage() {
   ]);
   const latestRun = runs[0] ?? null;
   const equityCurve = latestRun ? await api.equityCurve(latestRun.id) : [];
-  const livePositions = portfolio?.positions?.filter((row) => row.action !== "REMOVE") ?? [];
-  const additions = portfolio?.positions?.filter((row) => row.action === "ADD").slice(0, 6) ?? [];
+  const visiblePositions = (portfolio?.positions ?? []).filter(isVisiblePosition);
+  const livePositions = visiblePositions.filter((row) => row.action !== "REMOVE" && row.action !== "CASH");
+  const additions = visiblePositions.filter((row) => row.action === "ADD").slice(0, 6);
+  const visibleScores = scores.filter(isVisibleScore);
+  const hiddenPositionCount = (portfolio?.positions ?? []).length - visiblePositions.length;
   const averageMomentum =
-    scores.length > 0 ? scores.reduce((sum, row) => sum + row.price_momentum_score, 0) / scores.length : 0;
+    visibleScores.length > 0
+      ? visibleScores.reduce((sum, row) => sum + row.price_momentum_score, 0) / visibleScores.length
+      : 0;
   const averageQuality =
-    scores.length > 0 ? scores.reduce((sum, row) => sum + row.quality_score, 0) / scores.length : 0;
+    visibleScores.length > 0 ? visibleScores.reduce((sum, row) => sum + row.quality_score, 0) / visibleScores.length : 0;
 
   return (
     <div className="space-y-8">
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Current Holdings Count" value={String(livePositions.length)} />
-        <MetricCard label="Cash or Treasury" value={formatPercent(portfolio?.cash_weight ?? 0)} />
+        <MetricCard
+          label="Cash / Total Assets"
+          value={formatPercent(portfolio?.cash_weight ?? 0)}
+          detail="Share of the model portfolio currently allocated to the cash or Treasury proxy."
+        />
         <MetricCard label="Last Rebalance Date" value={formatDate(portfolio?.rebalance_date)} />
         <MetricCard label="Average Momentum Score" value={formatNumber(averageMomentum)} />
         <MetricCard label="Average Quality Score" value={formatNumber(averageQuality)} />
@@ -45,9 +56,23 @@ export default async function DashboardPage() {
         <p className="font-semibold">Data provenance matters here.</p>
         <p className="mt-2">
           Price momentum and backtest results are only useful when the price source is live market data such as
-          Polygon or Alpha Vantage. Synthetic and sample badges indicate demo data.
+          Polygon or Alpha Vantage. Sample badges indicate demo fundamentals. Synthetic-priced rows are hidden when
+          fallback is disabled.
         </p>
       </div>
+      {hiddenPositionCount > 0 ? (
+        <div className="panel p-5 text-sm text-ink/75">
+          {hiddenPositionCount} saved portfolio row{hiddenPositionCount === 1 ? "" : "s"} hidden because they do not
+          have a live price source yet. Run live sync, then rerun the rebalance.
+        </div>
+      ) : null}
+
+      <AgentSearchPanel
+        candidates={visibleScores.map((row) => ({
+          ticker: row.ticker,
+          company_name: row.company_name,
+        }))}
+      />
 
       <section className="grid gap-8 xl:grid-cols-[1.3fr_0.7fr]">
         <BacktestChart points={equityCurve} />
@@ -79,7 +104,7 @@ export default async function DashboardPage() {
           <h2 className="font-serif text-3xl font-semibold">Current Model</h2>
           <p className="text-sm text-ink/65">Top holdings, recent actions, and deterministic rationale.</p>
         </div>
-        <ModelPortfolioTable positions={portfolio?.positions ?? []} />
+        <ModelPortfolioTable positions={visiblePositions} />
       </section>
 
       <section className="space-y-4">

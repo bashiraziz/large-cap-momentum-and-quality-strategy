@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     sec_user_agent: str = "porterhouse-inspired-model/0.1 contact@example.com"
 
-    default_universe: str = "large_cap_us"
+    default_universe: str = "russell_1000_subset"
+    russell_1000_subset_size: int = 250
     default_cash_proxy: str = "SGOV"
     max_backtest_years: int = 10
 

@@ -54,6 +54,8 @@ class Fundamental(Base):
     capital_expenditures: Mapped[float | None] = mapped_column(Float, nullable=True)
     free_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
     shares_outstanding: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_assets: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(64), default="sample")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -123,6 +125,7 @@ class FactorScore(Base):
     revenue_growth_yoy: Mapped[float | None] = mapped_column(Float, nullable=True)
     eps_growth_yoy: Mapped[float | None] = mapped_column(Float, nullable=True)
     free_cash_flow_margin: Mapped[float | None] = mapped_column(Float, nullable=True)
+    liabilities_to_assets: Mapped[float | None] = mapped_column(Float, nullable=True)
     price_momentum_score: Mapped[float] = mapped_column(Float, default=0.0)
     quality_score: Mapped[float] = mapped_column(Float, default=0.0)
     trend_score: Mapped[float] = mapped_column(Float, default=0.0)
@@ -174,4 +177,3 @@ class BacktestEquityCurve(Base):
     cash_weight: Mapped[float] = mapped_column(Float, default=0.0)
     drawdown: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-
