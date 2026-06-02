@@ -103,6 +103,39 @@ Then:
 
 ## User Guide
 
+## Draft Sharia-Screened Universe Wording
+
+If the app later adds an optional Sharia-screened universe, use neutral product wording that does not imply affiliation with SP Funds, S&P Dow Jones Indices, or AAOIFI.
+
+Preferred UI wording:
+
+- Feature name: `U.S. Sharia-Style Screened Universe`
+- Subtitle: `Internal research universe using a published-rules-inspired screening framework`
+- Status badge: `Draft methodology`
+- Short helper text: `Applies business-activity and financial screens defined in this repo's methodology document.`
+- Opt-in note: `Optional universe. Additional stricter screens, including the receivables screen, are user-selected and not enabled by default.`
+
+Avoid in UI/product naming:
+
+- `SPUS-style screened universe`
+- `S&P Shariah-style universe`
+- anything that implies endorsement, licensing, or official certification
+
+Suggested disclaimer block:
+
+> This screening framework is an internal research methodology informed by publicly available Sharia screening frameworks. It is not affiliated with, endorsed by, certified by, or licensed by SP Funds, S&P Dow Jones Indices, or AAOIFI. It is a research tool only and does not constitute religious, legal, tax, or investment advice.
+
+Suggested optional receivables-screen wording:
+
+- Setting label: `Accounts Receivable Screen`
+- Setting help text: `Optional stricter screen. Excludes companies only when enabled.`
+- Threshold label: `Receivables / Market Value Threshold`
+- Supported thresholds: `30%`, `33%`, `33.33%`, `49%`
+
+Methodology draft:
+
+- [`SHARIA_SCREENING_METHODOLOGY.md`](/abs/path/c:/Users/user/Documents/github/large-cap-momentum-and-quality-strategy/SHARIA_SCREENING_METHODOLOGY.md)
+
 ### Model Page
 
 The `/model` page has two main tables:

@@ -17,8 +17,8 @@ This app implements a Porterhouse-inspired large-cap momentum and quality resear
 ## Status
 
 - Product state: MVP research platform
-- Current biggest gap: real fundamentals are not implemented yet
-- Current strength: deterministic ranking, rebalance, backtest, and UI flow are already working
+- Current biggest gap: research-grade guardrails and natural-language screening are not implemented yet
+- Current strength: deterministic ranking, rebalance, backtest, live price sync, and real SEC fundamentals are already working
 
 ## Done
 
@@ -26,7 +26,6 @@ This app implements a Porterhouse-inspired large-cap momentum and quality resear
 - [x] FastAPI backend with `/api/health` and core API routes
 - [x] Next.js frontend with home, dashboard, model, backtest, stock detail, data health, and settings pages
 - [x] SQLAlchemy models for prices, fundamentals, universe, rebalances, factor scores, portfolio positions, and backtests
-- [x] Seeded starter large-cap universe with company names
 - [x] Deterministic factor engine for momentum, trend, risk, quality, and final composite score
 - [x] Monthly rebalance engine with cash proxy support
 - [x] Backtest engine with equity curve and metrics
@@ -37,43 +36,55 @@ This app implements a Porterhouse-inspired large-cap momentum and quality resear
 - [x] Data provenance badges added to the UI
 - [x] Silent synthetic fallback disabled by default
 - [x] Real-data-first price sync path wired for Polygon / Massive and Alpha Vantage fallback
+- [x] Real fundamentals ingestion from SEC EDGAR
+- [x] Russell 1000 subset universe support
 - [x] Roadmap file added to the repo
+- [x] Sticky headers, inline search, sorting, and filtering for large model tables
+- [x] User-facing column guides and header tooltips
 
 ## Now
 
 Highest-value work that should be executed before anything lower-priority.
 
-- [ ] Implement real fundamentals ingestion from SEC EDGAR
-  Why: the app is not honestly useful as a momentum + quality research tool until quality inputs stop being sample data.
-  Scope:
-  - normalize revenue, EPS, net income, operating cash flow, capex, and free cash flow
-  - persist real source metadata
-  - handle missing and partial filings gracefully
-
 - [ ] Add hard guardrails for research-grade vs demo-grade runs
-  Why: users should not be able to confuse sample-backed results with real research output.
+  Why: users should not be able to confuse incomplete or sample-backed results with trustworthy research output.
   Scope:
   - warn or block rebalance when price data is synthetic only
-  - warn or block backtests when fundamentals are sample only
+  - warn or block backtests when fundamentals coverage is incomplete or sample-backed
   - add clear UI status banners for incomplete data quality
 
 - [ ] Move local workflow onto live price sync by default
   Why: the app should start from real market data when a provider key exists.
   Scope:
   - update README run flow
-  - add a clean “seed universe, sync live prices, run rebalance” path
+  - add a clean `seed universe, sync live prices, run rebalance` path
   - reduce reliance on `seed_sample_data.py`
+
+- [ ] Add a plain-English screener for structured research queries
+  Why: users should be able to ask for screens like `risk below 0 and liabilities/assets at or below 33%` without manually building every filter.
+  Scope:
+  - support natural-language-to-structured queries for `Latest Factor Scores` first
+  - validate parsed fields, operators, units, and datasets before execution
+  - return both the interpreted query and the matching rows so the system stays auditable
 
 ## Next
 
 Important work with strong impact, but lower priority than `Now`.
 
-- [ ] Expand the universe beyond the starter list
-  Impact: very high
+- [ ] Extend the plain-English screener beyond the first factor-table release
+  Impact: high
   Scope:
-  - move from the 20-name starter subset to a materially larger large-cap universe
-  - support effective-date membership records
-  - keep the current subset as an explicit demo option only
+  - add `Current Model` dataset support
+  - support saved screens and reusable query presets
+  - support conversational refinement like `now only show eligible ones`
+
+- [ ] Add SPUS snapshot comparison against the house Sharia-style screen
+  Impact: high
+  Scope:
+  - compare an SPUS holdings snapshot to the app's screened universe
+  - show names that appear in the SPUS snapshot but fail the app's methodology
+  - show explicit failure reasons, methodology version, enabled optional screens, and snapshot dates
+  - label the feature as a snapshot comparison, not a replication or endorsement claim
 
 - [ ] Add a historical data management workflow
   Impact: high
@@ -120,16 +131,19 @@ Useful features, but not worth doing before the app is trustworthy on real data.
 - [ ] AI explanation layer on top of deterministic facts
   Impact: low until real data is complete
 
+- [ ] Broad AI agent layer beyond structured screening
+  Impact: low until the constrained screener is proven safe and useful
+
 ## Blocked
 
 - [ ] Fully useful momentum + quality model
   Blocked by:
-  - real fundamentals ingestion not implemented yet
-  - starter universe is too small for a serious large-cap ranking model
+  - research-grade guardrails are not finished yet
+  - natural-language screening/querying is not implemented yet
 
 - [ ] Trustworthy quality scoring
   Blocked by:
-  - sample fundamentals still stand in for real filings
+  - some tickers still have partial SEC coverage and incomplete balance-sheet fields
 
 ## Immediate Next Actions
 
@@ -150,3 +164,4 @@ The app becomes genuinely useful when all of the following are true:
 - [ ] Fundamentals are sourced from real filings or a real provider
 - [ ] The universe is materially larger than the starter list
 - [ ] Rebalance and backtest pages visibly report data coverage and provenance
+- [ ] Users can express common research screens in plain English and see the interpreted query before trusting the result

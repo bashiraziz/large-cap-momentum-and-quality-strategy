@@ -38,6 +38,8 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [priceSourceFilter, setPriceSourceFilter] = useState("all");
   const [fundamentalsSourceFilter, setFundamentalsSourceFilter] = useState("all");
+  const [riskMaxFilter, setRiskMaxFilter] = useState("");
+  const [liabilitiesMaxPercentFilter, setLiabilitiesMaxPercentFilter] = useState("");
   const [sortKey, setSortKey] = useState<FactorSortKey>("final");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
@@ -52,6 +54,10 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
 
   const filteredScores = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
+    const parsedRiskMax = riskMaxFilter.trim() === "" ? null : Number(riskMaxFilter);
+    const parsedLiabilitiesMaxPercent =
+      liabilitiesMaxPercentFilter.trim() === "" ? null : Number(liabilitiesMaxPercentFilter);
+
     const matched = scores.filter((score) => {
       const ticker = score.ticker.toLowerCase();
       const company = (score.company_name ?? "").toLowerCase();
@@ -64,7 +70,15 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
       const fundamentalsSource = score.fundamentals_source ?? "missing";
       const fundamentalsMatch =
         fundamentalsSourceFilter === "all" || fundamentalsSource === fundamentalsSourceFilter;
-      return queryMatch && statusMatch && priceMatch && fundamentalsMatch;
+      const riskMatch =
+        parsedRiskMax === null || (!Number.isNaN(parsedRiskMax) && score.risk_score <= parsedRiskMax);
+      const liabilitiesMatch =
+        parsedLiabilitiesMaxPercent === null ||
+        (!Number.isNaN(parsedLiabilitiesMaxPercent) &&
+          score.liabilities_to_assets !== null &&
+          score.liabilities_to_assets !== undefined &&
+          score.liabilities_to_assets <= parsedLiabilitiesMaxPercent / 100);
+      return queryMatch && statusMatch && priceMatch && fundamentalsMatch && riskMatch && liabilitiesMatch;
     });
 
     return [...matched].sort((left, right) => {
@@ -114,8 +128,10 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
     });
   }, [
     fundamentalsSourceFilter,
+    liabilitiesMaxPercentFilter,
     priceSourceFilter,
     query,
+    riskMaxFilter,
     scores,
     sortDirection,
     sortKey,
@@ -149,6 +165,8 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
     setStatusFilter("all");
     setPriceSourceFilter("all");
     setFundamentalsSourceFilter("all");
+    setRiskMaxFilter("");
+    setLiabilitiesMaxPercentFilter("");
     setSortKey("final");
     setSortDirection("desc");
   }
@@ -176,7 +194,7 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
                 placeholder="Search by ticker or company"
               />
             </label>
-            <div className="grid gap-3 md:grid-cols-[180px_200px_220px_auto_auto] md:items-end">
+            <div className="grid gap-3 md:grid-cols-[180px_200px_220px_160px_170px_auto_auto] md:items-end">
               <label>
                 <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-ink/55">Status</span>
                 <select
@@ -217,6 +235,29 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
                   ))}
                 </select>
               </label>
+              <label>
+                <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-ink/55">Risk ≤</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="w-full rounded-2xl border border-border bg-canvas px-4 py-3 text-sm text-ink outline-none transition focus:border-ink/40"
+                  value={riskMaxFilter}
+                  onChange={(event) => setRiskMaxFilter(event.target.value)}
+                  placeholder="e.g. 0"
+                />
+              </label>
+              <label>
+                <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-ink/55">Liab / Assets % ≤</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  className="w-full rounded-2xl border border-border bg-canvas px-4 py-3 text-sm text-ink outline-none transition focus:border-ink/40"
+                  value={liabilitiesMaxPercentFilter}
+                  onChange={(event) => setLiabilitiesMaxPercentFilter(event.target.value)}
+                  placeholder="e.g. 33"
+                />
+              </label>
               <p className="text-sm text-ink/65">
                 Showing {filteredScores.length} of {scores.length} row{scores.length === 1 ? "" : "s"}.
               </p>
@@ -238,40 +279,88 @@ export function FactorScoreTable({ scores }: FactorScoreTableProps) {
             <thead className="text-left text-xs uppercase tracking-[0.18em] text-ink/70">
               <tr>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Ticker${sortIndicator("ticker")}`} content="Sort by stock symbol." onClick={() => toggleSort("ticker")} />
+                  <InfoTooltip
+                    label={`Ticker${sortIndicator("ticker")}`}
+                    content="The stock's market symbol. This identifies the security being scored."
+                    onClick={() => toggleSort("ticker")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Company${sortIndicator("company")}`} content="Sort by company name." onClick={() => toggleSort("company")} />
+                  <InfoTooltip
+                    label={`Company${sortIndicator("company")}`}
+                    content="The human-readable company name behind the ticker symbol."
+                    onClick={() => toggleSort("company")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Final${sortIndicator("final")}`} content="Sort by overall model score." onClick={() => toggleSort("final")} />
+                  <InfoTooltip
+                    label={`Final${sortIndicator("final")}`}
+                    content="The overall model score used to rank the screened universe. It combines momentum, quality, trend, and risk."
+                    onClick={() => toggleSort("final")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Momentum${sortIndicator("momentum")}`} content="Sort by momentum score." onClick={() => toggleSort("momentum")} />
+                  <InfoTooltip
+                    label={`Momentum${sortIndicator("momentum")}`}
+                    content="The composite price-momentum score built from 12-1, 6-1, and 3-month momentum."
+                    onClick={() => toggleSort("momentum")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Quality${sortIndicator("quality")}`} content="Sort by quality score." onClick={() => toggleSort("quality")} />
+                  <InfoTooltip
+                    label={`Quality${sortIndicator("quality")}`}
+                    content="The fundamentals score based on growth, free-cash-flow margin, and profitability checks."
+                    onClick={() => toggleSort("quality")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Trend${sortIndicator("trend")}`} content="Sort by trend score." onClick={() => toggleSort("trend")} />
+                  <InfoTooltip
+                    label={`Trend${sortIndicator("trend")}`}
+                    content="The technical trend-confirmation score based on the stock's position versus its 50-day and 200-day moving averages."
+                    onClick={() => toggleSort("trend")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Risk${sortIndicator("risk")}`} content="Sort by risk score." onClick={() => toggleSort("risk")} />
+                  <InfoTooltip
+                    label={`Risk${sortIndicator("risk")}`}
+                    content="The risk score. Lower realized volatility scores better, so a stronger value means less volatility drag."
+                    onClick={() => toggleSort("risk")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`12-1 Mom${sortIndicator("mom_12_1")}`} content="Sort by raw 12-1 momentum." onClick={() => toggleSort("mom_12_1")} />
+                  <InfoTooltip
+                    label={`12-1 Mom${sortIndicator("mom_12_1")}`}
+                    content="The raw 12-month momentum signal excluding the most recent month."
+                    onClick={() => toggleSort("mom_12_1")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`FCF Margin${sortIndicator("fcf_margin")}`} content="Sort by free cash flow margin." onClick={() => toggleSort("fcf_margin")} />
+                  <InfoTooltip
+                    label={`FCF Margin${sortIndicator("fcf_margin")}`}
+                    content="Free cash flow divided by revenue. It shows how efficiently the business turns sales into cash."
+                    onClick={() => toggleSort("fcf_margin")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Liab / Assets${sortIndicator("liabilities_to_assets")}`} content="Sort by liabilities-to-assets ratio." onClick={() => toggleSort("liabilities_to_assets")} />
+                  <InfoTooltip
+                    label={`Liab / Assets${sortIndicator("liabilities_to_assets")}`}
+                    content="Total liabilities divided by total assets. Higher percentages generally mean more balance-sheet leverage."
+                    onClick={() => toggleSort("liabilities_to_assets")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Data${sortIndicator("data")}`} content="Sort by price source first, then fundamentals source." onClick={() => toggleSort("data")} />
+                  <InfoTooltip
+                    label={`Data${sortIndicator("data")}`}
+                    content="The source of the price history and fundamentals used to compute this row."
+                    onClick={() => toggleSort("data")}
+                  />
                 </th>
                 <th className={stickyHeaderClass}>
-                  <InfoTooltip label={`Status${sortIndicator("status")}`} content="Sort by eligibility status." onClick={() => toggleSort("status")} />
+                  <InfoTooltip
+                    label={`Status${sortIndicator("status")}`}
+                    content="Whether the stock passed the model's eligibility rules or was filtered out."
+                    onClick={() => toggleSort("status")}
+                  />
                 </th>
               </tr>
             </thead>
